@@ -1,0 +1,9 @@
+{
+  "name": "GymLog Local",
+  "short_name": "GymLog",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b"
+}
