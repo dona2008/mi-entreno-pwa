@@ -2,77 +2,81 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#09090b" />
-  <title>GymLog — Entrenamientos</title>
+  <title>GymLog Pro</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
   <div class="app">
     <header class="topbar">
       <div>
-        <h1>GymLog</h1>
-        <p class="muted">Registro local · Oscuro y minimalista</p>
+        <div class="brand-row">
+          <span class="brand-dot"></span>
+          <h1>GymLog</h1>
+          <span class="pro-tag">PRO</span>
+        </div>
+        <p class="muted">Registro por serie · Offline</p>
       </div>
-      <nav class="tabs" aria-label="Secciones">
-        <button type="button" class="tab-btn active" data-view="plan">Plan</button>
-        <button type="button" class="tab-btn" data-view="timer">Crono</button>
-        <button type="button" class="tab-btn" data-view="history">Mes</button>
-      </nav>
+      <div id="streak-pill" class="streak-pill">Semana: 0/6</div>
     </header>
 
-    <!-- VISTA 1: PLANES, DIAS Y EJERCICIOS (CRUD) -->
+    <!-- VISTA 1: PLANES, DIAS Y EJERCICIOS -->
     <main id="view-plan" class="view active">
       <section class="card">
-        <div class="row-between">
-          <label for="plan-select" class="label-sm">Plan de entrenamiento</label>
+        <div class="row-between mb-8">
+          <label for="plan-select" class="label-sm">Plan activo</label>
           <div class="inline-actions">
             <button type="button" id="btn-new-plan" class="btn-ghost">+ Plan</button>
-            <button type="button" id="btn-rename-plan" class="btn-ghost">Editar</button>
+            <button type="button" id="btn-rename-plan" class="btn-ghost">Renombrar</button>
             <button type="button" id="btn-del-plan" class="btn-ghost danger-text">Borrar</button>
           </div>
         </div>
         <select id="plan-select"></select>
       </section>
 
-      <section class="card">
+      <section id="day-card" class="card focus-strength">
         <div class="row-between mb-10">
           <h2>Días del plan</h2>
           <div class="inline-actions">
             <button type="button" id="btn-add-day" class="btn-ghost">+ Día</button>
-            <button type="button" id="btn-edit-day" class="btn-ghost">Título día</button>
-            <button type="button" id="btn-del-day" class="btn-ghost danger-text">Quitar día</button>
+            <button type="button" id="btn-edit-day" class="btn-ghost">Editar día</button>
+            <button type="button" id="btn-del-day" class="btn-ghost danger-text">Quitar</button>
           </div>
         </div>
+
         <div id="days-bar" class="days-bar"></div>
         <div id="day-header" class="day-banner"></div>
       </section>
 
       <section class="card">
         <div class="row-between mb-10">
-          <h2>Ejercicios del día</h2>
+          <div>
+            <h2>Ejercicios del día</h2>
+            <p class="muted">Cargá peso y reps por serie al entrenar</p>
+          </div>
           <button type="button" id="btn-toggle-ex-form" class="btn-accent-sm">+ Ejercicio</button>
         </div>
 
         <form id="exercise-form" class="form-box hidden">
           <input type="hidden" id="ex-edit-id" />
           <div class="field">
-            <label for="ex-name">Nombre del ejercicio</label>
+            <label for="ex-name">Ejercicio</label>
             <input type="text" id="ex-name" placeholder="Ej: Press banca, Sentadilla..." required />
           </div>
 
           <div class="grid-3">
             <div class="field">
               <label for="ex-sets">Series</label>
-              <input type="number" id="ex-sets" inputmode="numeric" min="1" value="4" required />
+              <input type="number" id="ex-sets" inputmode="numeric" min="1" max="15" value="4" required />
             </div>
             <div class="field">
-              <label for="ex-weight">Peso (kg)</label>
-              <input type="number" id="ex-weight" inputmode="decimal" step="0.5" min="0" placeholder="0" required />
+              <label for="ex-weight">Peso base (kg)</label>
+              <input type="number" id="ex-weight" inputmode="decimal" step="0.5" min="0" placeholder="60" required />
             </div>
             <div class="field">
-              <label for="ex-reps">Reps</label>
+              <label for="ex-reps">Reps base</label>
               <input type="number" id="ex-reps" inputmode="numeric" min="1" placeholder="8" required />
             </div>
           </div>
@@ -84,9 +88,16 @@
             <button type="button" class="chip" data-adjust="ex-reps" data-step="-1">-1 rep</button>
           </div>
 
+          <div class="plate-box mb-10">
+            <div class="row-between">
+              <span class="label-sm">Calculadora de discos (barra 20 kg)</span>
+              <span id="plate-result" class="plate-output">—</span>
+            </div>
+          </div>
+
           <div class="field">
             <label for="ex-note">Nota (opcional)</label>
-            <input type="text" id="ex-note" placeholder="Ej: RPE 8, pausa 2s..." />
+            <input type="text" id="ex-note" placeholder="Ej: Controlar bajada, último set al fallo..." />
           </div>
 
           <div class="row-gap">
@@ -98,21 +109,21 @@
         <div id="exercises-list" class="stack"></div>
       </section>
 
-      <section class="card">
+      <section class="card session-card">
         <div class="row-between">
           <div>
             <h2>Cerrar sesión del día</h2>
-            <p class="muted">Guarda una foto del día en el historial mensual</p>
+            <p class="muted">Guarda el registro real de tus series en el mes</p>
           </div>
-          <button type="button" id="btn-save-session" class="btn-accent-sm">Registrar día</button>
+          <button type="button" id="btn-save-session" class="btn-success-sm">Registrar día</button>
         </div>
       </section>
     </main>
 
     <!-- VISTA 2: CRONOMETRO Y DESCANSO -->
     <main id="view-timer" class="view">
-      <section class="card center-box">
-        <div class="mode-switch mb-10">
+      <section class="card timer-card center-box">
+        <div class="mode-switch mb-12">
           <button type="button" id="mode-countdown" class="chip active">Descanso</button>
           <button type="button" id="mode-stopwatch" class="chip">Cronómetro</button>
         </div>
@@ -128,7 +139,7 @@
         </div>
 
         <div class="row-gap mt-14">
-          <button type="button" id="btn-timer-start" class="btn-primary">Iniciar / Pausar</button>
+          <button type="button" id="btn-timer-start" class="btn-cyan">Iniciar / Pausar</button>
           <button type="button" id="btn-timer-reset" class="btn-secondary">Reiniciar</button>
         </div>
       </section>
@@ -139,7 +150,7 @@
       <section class="card">
         <div class="row-between mb-10">
           <h2>Historial mensual</h2>
-          <input type="month" id="month-filter" />
+          <input type="month" id="month-filter" class="month-input" />
         </div>
         <div id="month-summary" class="stats-grid"></div>
       </section>
@@ -153,13 +164,13 @@
       </section>
 
       <section class="card">
-        <h2>Sesiones registradas</h2>
+        <h2>Sesiones del mes</h2>
         <div id="sessions-list" class="stack"></div>
       </section>
 
       <section class="card">
-        <h2>Respaldo local (.JSON)</h2>
-        <p class="muted mb-10">Exportá tus planes y registros para guardarlos donde quieras.</p>
+        <h2>Respaldo de datos (.JSON)</h2>
+        <p class="muted mb-10">Guardá una copia de tus planes y entrenamientos cuando quieras.</p>
         <div class="row-gap">
           <button type="button" id="btn-export" class="btn-secondary">Exportar JSON</button>
           <label for="file-import" class="btn-secondary center-label">Importar JSON</label>
@@ -169,7 +180,36 @@
     </main>
   </div>
 
-  <script src="app.js?v=2"></script>
+  <!-- AVISO DISCRETO PARA ARRANCAR DESCANSO -->
+  <div id="rest-prompt" class="rest-prompt hidden" role="dialog" aria-live="polite">
+    <div class="rest-prompt-text">
+      <strong>Serie completada</strong>
+      <span>¿Arrancamos el descanso?</span>
+    </div>
+    <div class="rest-prompt-actions">
+      <button type="button" id="btn-rest-yes-90" class="btn-cyan-sm">Sí · 90s</button>
+      <button type="button" id="btn-rest-yes-60" class="btn-ghost">60s</button>
+      <button type="button" id="btn-rest-no" class="btn-ghost">No</button>
+    </div>
+  </div>
+
+  <!-- NAVEGACION INFERIOR MOVIL -->
+  <nav class="bottom-nav" aria-label="Navegación principal">
+    <button type="button" class="nav-item active" data-view="plan">
+      <span class="nav-icon">▪</span>
+      <span>Plan</span>
+    </button>
+    <button type="button" class="nav-item" data-view="timer">
+      <span class="nav-icon">◷</span>
+      <span>Crono</span>
+    </button>
+    <button type="button" class="nav-item" data-view="history">
+      <span class="nav-icon">▤</span>
+      <span>Mes</span>
+    </button>
+  </nav>
+
+  <script src="app.js?v=3"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
