@@ -1,13 +1,30 @@
-const STORAGE_KEY = "gymlog_state_v1";
+const STORAGE_KEY = "gymlog_pro_state_v1";
+
+const FOCUS_LABELS = {
+  strength: "Fuerza / Gym",
+  plyo: "Potencia / Pliometría",
+  cardio: "Cardio / Básquet",
+  recovery: "Movilidad / Descanso"
+};
 
 const DEFAULT_DAYS = [
-  { id: "d-lun", name: "Lunes", title: "Día 1" },
-  { id: "d-mar", name: "Martes", title: "Día 2" },
-  { id: "d-mie", name: "Miércoles", title: "Día 3" },
-  { id: "d-jue", name: "Jueves", title: "Día 4" },
-  { id: "d-vie", name: "Viernes", title: "Día 5" },
-  { id: "d-sab", name: "Sábado", title: "Día 6" }
+  { id: "d-lun", name: "Lunes", title: "Día 1", focus: "strength" },
+  { id: "d-mar", name: "Martes", title: "Día 2", focus: "strength" },
+  { id: "d-mie", name: "Miércoles", title: "Día 3", focus: "strength" },
+  { id: "d-jue", name: "Jueves", title: "Día 4", focus: "strength" },
+  { id: "d-vie", name: "Viernes", title: "Día 5", focus: "strength" },
+  { id: "d-sab", name: "Sábado", title: "Día 6", focus: "strength" }
 ];
+
+function buildSets(count, weight, reps) {
+  const safeCount = Math.max(1, Math.min(15, Number(count) || 1));
+  return Array.from({ length: safeCount }, (_, idx) => ({
+    id: `s-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+    weight: Number(weight) || 0,
+    reps: Number(reps) || 1,
+    done: false
+  }));
+}
 
 function createDefaultState() {
   return {
@@ -57,33 +74,69 @@ function normalizeText(str) {
   return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
-// --- NAVEGACION ENTRE VISTAS ---
-document.querySelectorAll(".tab-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(`view-${btn.dataset.view}`).classList.add("active");
-    if (btn.dataset.view === "history") renderHistoryView();
+// --- NAVEGACION INFERIOR ---
+function switchView(viewName) {
+  document.querySelectorAll(".nav-item").forEach((b) => {
+    b.classList.toggle("active", b.dataset.view === viewName);
   });
+  document.querySelectorAll(".view").forEach((v) => {
+    v.classList.toggle("active", v.id === `view-${viewName}`);
+  });
+  if (viewName === "history") renderHistoryView();
+}
+
+document.querySelectorAll(".nav-item").forEach((btn) => {
+  btn.addEventListener("click", () => switchView(btn.dataset.view));
 });
+
+// --- CALCULADORA DE DISCOS (BARRA 20 KG) ---
+const exWeight = document.getElementById("ex-weight");
+const plateResult = document.getElementById("plate-result");
+
+function updatePlateCalculator() {
+  const total = Number(exWeight.value) || 0;
+  const bar = 20;
+  if (total <= bar) {
+    plateResult.textContent = total === 0 ? "—" : "Solo barra o liviano";
+    return;
+  }
+  const perSide = (total - bar) / 2;
+  plateResult.textContent = `${perSide} kg por lado`;
+}
+
+exWeight.addEventListener("input", updatePlateCalculator);
 
 // --- ELEMENTOS VISTA PLAN ---
 const planSelect = document.getElementById("plan-select");
 const daysBar = document.getElementById("days-bar");
 const dayHeader = document.getElementById("day-header");
+const dayCard = document.getElementById("day-card");
 const exercisesList = document.getElementById("exercises-list");
 const exerciseForm = document.getElementById("exercise-form");
 const exEditId = document.getElementById("ex-edit-id");
 const exName = document.getElementById("ex-name");
 const exSets = document.getElementById("ex-sets");
-const exWeight = document.getElementById("ex-weight");
 const exReps = document.getElementById("ex-reps");
 const exNote = document.getElementById("ex-note");
+const streakPill = document.getElementById("streak-pill");
+
+function renderStreak(plan) {
+  const now = new Date();
+  const monday = new Date(now);
+  const diff = (now.getDay() + 6) % 7;
+  monday.setDate(now.getDate() - diff);
+  monday.setHours(0, 0, 0, 0);
+
+  const weekSessions = state.sessions.filter((s) => new Date(s.date + "T00:00:00") >= monday);
+  const uniqueDays = new Set(weekSessions.map((s) => s.date)).size;
+  const targetDays = plan.days.length || 6;
+  streakPill.textContent = `Semana: ${uniqueDays}/${targetDays}`;
+}
 
 function renderPlanView() {
   const plan = getActivePlan();
   state.activePlanId = plan.id;
+  renderStreak(plan);
 
   planSelect.innerHTML = "";
   state.plans.forEach((p) => {
@@ -95,11 +148,15 @@ function renderPlanView() {
   });
 
   if (!plan.days.length) {
-    plan.days = [{ id: "d-" + Date.now(), name: "Día 1", title: "Sin título" }];
+    plan.days = [{ id: "d-" + Date.now(), name: "Día 1", title: "Sin título", focus: "strength" }];
   }
 
   const day = getActiveDay(plan);
   state.activeDayId = day.id;
+  const focus = day.focus || "strength";
+
+  dayCard.classList.remove("focus-strength", "focus-cardio", "focus-plyo", "focus-recovery");
+  dayCard.classList.add(`focus-${focus}`);
 
   daysBar.innerHTML = "";
   plan.days.forEach((d) => {
@@ -115,37 +172,91 @@ function renderPlanView() {
     daysBar.appendChild(pill);
   });
 
-  dayHeader.innerHTML = `<strong>${day.name}</strong> · ${day.title || "Sin título"}`;
+  dayHeader.innerHTML = `
+    <strong>${day.name} · ${day.title || "Sin título"}</strong>
+    <span class="focus-badge ${focus}">${FOCUS_LABELS[focus] || "Fuerza / Gym"}</span>
+  `;
 
   const dayExercises = plan.exercises[day.id] || [];
   exercisesList.innerHTML = "";
 
   if (!dayExercises.length) {
-    exercisesList.innerHTML = '<p class="muted">Todavía no cargaste ejercicios para este día.</p>';
+    exercisesList.innerHTML = '<p class="muted">Todavía no hay ejercicios en este día. Tocá "+ Ejercicio".</p>';
     return;
   }
 
   dayExercises.forEach((ex) => {
+    const setsArr = Array.isArray(ex.setsData) && ex.setsData.length
+      ? ex.setsData
+      : buildSets(ex.sets || 3, ex.weight || 0, ex.reps || 8);
+    ex.setsData = setsArr;
+
+    const doneCount = setsArr.filter((s) => s.done).length;
+    const allDone = setsArr.length > 0 && doneCount === setsArr.length;
+
     const item = document.createElement("div");
-    item.className = "ex-card";
+    item.className = `ex-card ${allDone ? "completed" : ""}`;
     item.innerHTML = `
-      <div>
-        <div class="ex-title">${ex.name}</div>
-        <div class="ex-metrics">${ex.sets} series · ${ex.weight} kg · ${ex.reps} reps${ex.note ? " · " + ex.note : ""}</div>
+      <div class="ex-top">
+        <div>
+          <div class="ex-title">${ex.name}</div>
+          <div class="ex-sub">${doneCount}/${setsArr.length} series hechas${ex.note ? " · " + ex.note : ""}</div>
+        </div>
+        <div class="ex-actions">
+          <button type="button" class="btn-ghost" data-edit="${ex.id}">Editar</button>
+          <button type="button" class="btn-ghost danger-text" data-del="${ex.id}">Borrar</button>
+        </div>
       </div>
-      <div class="ex-actions">
-        <button type="button" class="btn-ghost" data-edit="${ex.id}">Editar</button>
-        <button type="button" class="btn-ghost danger-text" data-del="${ex.id}">Borrar</button>
-      </div>
+      <div class="sets-table"></div>
     `;
 
+    const setsTable = item.querySelector(".sets-table");
+
+    setsArr.forEach((s, index) => {
+      const row = document.createElement("div");
+      row.className = `set-row ${s.done ? "done" : ""}`;
+      row.innerHTML = `
+        <span class="set-num">S${index + 1}</span>
+        <input type="number" class="set-input" inputmode="decimal" step="0.5" min="0" value="${s.weight}" aria-label="Peso serie ${index + 1}" />
+        <input type="number" class="set-input" inputmode="numeric" min="1" value="${s.reps}" aria-label="Reps serie ${index + 1}" />
+        <button type="button" class="set-check ${s.done ? "checked" : ""}" aria-label="Marcar serie ${index + 1}">${s.done ? "✓" : ""}</button>
+      `;
+
+      const [wInput, rInput] = row.querySelectorAll("input");
+      const checkBtn = row.querySelector(".set-check");
+
+      wInput.addEventListener("change", () => {
+        s.weight = Math.max(0, Number(wInput.value) || 0);
+        saveState();
+      });
+
+      rInput.addEventListener("change", () => {
+        s.reps = Math.max(1, Number(rInput.value) || 1);
+        saveState();
+      });
+
+      checkBtn.addEventListener("click", () => {
+        const wasDone = s.done;
+        s.done = !s.done;
+        saveState();
+        renderPlanView();
+        if (!wasDone && s.done) {
+          showRestPrompt();
+        }
+      });
+
+      setsTable.appendChild(row);
+    });
+
     item.querySelector("[data-edit]").addEventListener("click", () => {
+      const firstSet = setsArr[0] || { weight: 0, reps: 8 };
       exEditId.value = ex.id;
       exName.value = ex.name;
-      exSets.value = ex.sets;
-      exWeight.value = ex.weight;
-      exReps.value = ex.reps;
+      exSets.value = setsArr.length;
+      exWeight.value = firstSet.weight;
+      exReps.value = firstSet.reps;
       exNote.value = ex.note || "";
+      updatePlateCalculator();
       exerciseForm.classList.remove("hidden");
       exName.focus();
     });
@@ -170,7 +281,7 @@ planSelect.addEventListener("change", () => {
 });
 
 document.getElementById("btn-new-plan").addEventListener("click", () => {
-  const name = prompt("Nombre del nuevo plan (ej: Descarga, Torso/Pierna):");
+  const name = prompt("Nombre del nuevo plan (ej: Fuerza / Hipertrofia, Descarga):");
   if (!name || !name.trim()) return;
   const newPlan = {
     id: "plan-" + Date.now(),
@@ -187,7 +298,7 @@ document.getElementById("btn-new-plan").addEventListener("click", () => {
 
 document.getElementById("btn-rename-plan").addEventListener("click", () => {
   const plan = getActivePlan();
-  const next = prompt("Nuevo nombre para el plan:", plan.name);
+  const next = prompt("Nuevo nombre del plan:", plan.name);
   if (!next || !next.trim()) return;
   plan.name = normalizeText(next);
   saveState();
@@ -196,7 +307,7 @@ document.getElementById("btn-rename-plan").addEventListener("click", () => {
 
 document.getElementById("btn-del-plan").addEventListener("click", () => {
   if (state.plans.length <= 1) {
-    alert("Necesitás tener al menos un plan.");
+    alert("Debe existir al menos un plan.");
     return;
   }
   const plan = getActivePlan();
@@ -212,12 +323,13 @@ document.getElementById("btn-del-plan").addEventListener("click", () => {
 document.getElementById("btn-add-day").addEventListener("click", () => {
   const name = prompt("Nombre del día (ej: Domingo, Día 7):");
   if (!name || !name.trim()) return;
-  const title = prompt("Título o enfoque del día (ej: Cardio / Movilidad):", "Entrenamiento") || "";
+  const title = prompt("Título del día (ej: Pierna Potencia, Básquet/Cardio):", "Entrenamiento") || "";
   const plan = getActivePlan();
   const newDay = {
     id: "d-" + Date.now(),
     name: normalizeText(name),
-    title: normalizeText(title)
+    title: normalizeText(title),
+    focus: "strength"
   };
   plan.days.push(newDay);
   state.activeDayId = newDay.id;
@@ -231,6 +343,16 @@ document.getElementById("btn-edit-day").addEventListener("click", () => {
   const nextTitle = prompt(`Título para ${day.name}:`, day.title || "");
   if (nextTitle === null) return;
   day.title = normalizeText(nextTitle);
+
+  const focusChoice = prompt(
+    "Color/enfoque del día:\n1 = Fuerza / Gym (ámbar)\n2 = Potencia / Pliometría (violeta)\n3 = Cardio / Básquet (cian)\n4 = Movilidad / Descanso (verde)",
+    day.focus === "plyo" ? "2" : day.focus === "cardio" ? "3" : day.focus === "recovery" ? "4" : "1"
+  );
+  if (focusChoice === "2") day.focus = "plyo";
+  else if (focusChoice === "3") day.focus = "cardio";
+  else if (focusChoice === "4") day.focus = "recovery";
+  else if (focusChoice === "1") day.focus = "strength";
+
   saveState();
   renderPlanView();
 });
@@ -242,7 +364,7 @@ document.getElementById("btn-del-day").addEventListener("click", () => {
     return;
   }
   const day = getActiveDay(plan);
-  if (!confirm(`¿Quitar "${day.name}" de este plan?`)) return;
+  if (!confirm(`¿Quitar "${day.name}" del plan?`)) return;
   plan.days = plan.days.filter((d) => d.id !== day.id);
   delete plan.exercises[day.id];
   state.activeDayId = plan.days[0].id;
@@ -255,6 +377,8 @@ document.getElementById("btn-toggle-ex-form").addEventListener("click", () => {
   exEditId.value = "";
   exerciseForm.reset();
   exSets.value = 4;
+  exReps.value = 8;
+  updatePlateCalculator();
   exerciseForm.classList.remove("hidden");
   exName.focus();
 });
@@ -271,15 +395,16 @@ document.querySelectorAll("[data-adjust]").forEach((btn) => {
     const current = Number(input.value) || 0;
     const updated = Math.max(0, current + step);
     input.value = btn.dataset.adjust === "ex-weight" ? Number(updated.toFixed(1)) : Math.round(updated);
+    if (btn.dataset.adjust === "ex-weight") updatePlateCalculator();
   });
 });
 
 exerciseForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const name = normalizeText(exName.value);
-  const sets = Math.max(1, Number(exSets.value) || 1);
-  const weight = Math.max(0, Number(exWeight.value) || 0);
-  const reps = Math.max(1, Number(exReps.value) || 1);
+  const setsCount = Math.max(1, Math.min(15, Number(exSets.value) || 1));
+  const baseWeight = Math.max(0, Number(exWeight.value) || 0);
+  const baseReps = Math.max(1, Number(exReps.value) || 1);
   const note = exNote.value.trim();
 
   if (!name) return;
@@ -291,16 +416,28 @@ exerciseForm.addEventListener("submit", (e) => {
   if (exEditId.value) {
     const target = plan.exercises[day.id].find((item) => item.id === exEditId.value);
     if (target) {
-      Object.assign(target, { name, sets, weight, reps, note });
+      const oldSets = target.setsData || [];
+      const nextSets = Array.from({ length: setsCount }, (_, idx) => {
+        if (oldSets[idx]) {
+          return { ...oldSets[idx] };
+        }
+        return {
+          id: `s-${Date.now()}-${idx}`,
+          weight: baseWeight,
+          reps: baseReps,
+          done: false
+        };
+      });
+      target.name = name;
+      target.note = note;
+      target.setsData = nextSets;
     }
   } else {
     plan.exercises[day.id].push({
       id: "ex-" + Date.now(),
       name,
-      sets,
-      weight,
-      reps,
-      note
+      note,
+      setsData: buildSets(setsCount, baseWeight, baseReps)
     });
   }
 
@@ -321,20 +458,41 @@ document.getElementById("btn-save-session").addEventListener("click", () => {
   }
 
   const today = new Date().toISOString().slice(0, 10);
+  const snapshot = list.map((ex) => {
+    const setsArr = ex.setsData || [];
+    const maxWeight = setsArr.length ? Math.max(...setsArr.map((s) => Number(s.weight) || 0)) : 0;
+    const avgReps = setsArr.length
+      ? Math.round(setsArr.reduce((acc, s) => acc + (Number(s.reps) || 0), 0) / setsArr.length)
+      : 0;
+    const volume = setsArr.reduce(
+      (acc, s) => acc + (Number(s.weight) || 0) * (Number(s.reps) || 0),
+      0
+    );
+    return {
+      name: ex.name,
+      setsCount: setsArr.length,
+      maxWeight,
+      avgReps,
+      volume,
+      setsData: structuredClone(setsArr)
+    };
+  });
+
   state.sessions.unshift({
     id: "ses-" + Date.now(),
     date: today,
     planName: plan.name,
     dayName: day.name,
     dayTitle: day.title || "",
-    exercises: structuredClone(list)
+    exercises: snapshot
   });
 
   saveState();
-  alert(`Sesión de ${day.name} (${today}) guardada en el historial.`);
+  renderStreak(plan);
+  alert(`Sesión de ${day.name} (${today}) registrada en el historial.`);
 });
 
-// --- CRONOMETRO / DESCANSO ---
+// --- CRONOMETRO + PREGUNTA DE DESCANSO ---
 let timerMode = "countdown";
 let remainingSec = 90;
 let elapsedSec = 0;
@@ -345,6 +503,7 @@ const timerStatus = document.getElementById("timer-status");
 const presetsBox = document.getElementById("presets-box");
 const modeCountdownBtn = document.getElementById("mode-countdown");
 const modeStopwatchBtn = document.getElementById("mode-stopwatch");
+const restPrompt = document.getElementById("rest-prompt");
 
 function formatTime(totalSec) {
   const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
@@ -360,6 +519,49 @@ function stopTimer() {
   clearInterval(timerInterval);
   timerInterval = null;
 }
+
+function startCountdownWithSeconds(sec) {
+  stopTimer();
+  timerMode = "countdown";
+  modeCountdownBtn.classList.add("active");
+  modeStopwatchBtn.classList.remove("active");
+  presetsBox.classList.remove("hidden");
+  remainingSec = sec;
+  updateTimerUI();
+  timerStatus.textContent = `Descanso corriendo (${sec}s)...`;
+  timerInterval = setInterval(() => {
+    if (remainingSec > 0) {
+      remainingSec -= 1;
+      updateTimerUI();
+    } else {
+      stopTimer();
+      timerStatus.textContent = "¡Descanso terminado!";
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    }
+  }, 1000);
+}
+
+function showRestPrompt() {
+  restPrompt.classList.remove("hidden");
+}
+
+function hideRestPrompt() {
+  restPrompt.classList.add("hidden");
+}
+
+document.getElementById("btn-rest-yes-90").addEventListener("click", () => {
+  hideRestPrompt();
+  switchView("timer");
+  startCountdownWithSeconds(90);
+});
+
+document.getElementById("btn-rest-yes-60").addEventListener("click", () => {
+  hideRestPrompt();
+  switchView("timer");
+  startCountdownWithSeconds(60);
+});
+
+document.getElementById("btn-rest-no").addEventListener("click", hideRestPrompt);
 
 modeCountdownBtn.addEventListener("click", () => {
   stopTimer();
@@ -385,7 +587,7 @@ document.querySelectorAll("[data-sec]").forEach((btn) => {
   btn.addEventListener("click", () => {
     stopTimer();
     remainingSec = Number(btn.dataset.sec);
-    timerStatus.textContent = `Descanso configurado: ${remainingSec}s`;
+    timerStatus.textContent = `Descanso listo: ${remainingSec}s`;
     updateTimerUI();
   });
 });
@@ -396,22 +598,15 @@ document.getElementById("btn-timer-start").addEventListener("click", () => {
     timerStatus.textContent = "Pausado";
     return;
   }
-  timerStatus.textContent = "Corriendo...";
-  timerInterval = setInterval(() => {
-    if (timerMode === "countdown") {
-      if (remainingSec > 0) {
-        remainingSec -= 1;
-        updateTimerUI();
-      } else {
-        stopTimer();
-        timerStatus.textContent = "¡Tiempo cumplido!";
-        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-      }
-    } else {
+  if (timerMode === "countdown") {
+    startCountdownWithSeconds(remainingSec > 0 ? remainingSec : 90);
+  } else {
+    timerStatus.textContent = "Cronómetro corriendo...";
+    timerInterval = setInterval(() => {
       elapsedSec += 1;
       updateTimerUI();
-    }
-  }, 1000);
+    }, 1000);
+  }
 });
 
 document.getElementById("btn-timer-reset").addEventListener("click", () => {
@@ -431,6 +626,14 @@ const sessionsList = document.getElementById("sessions-list");
 
 monthFilter.value = new Date().toISOString().slice(0, 7);
 
+function sessionVolume(ses) {
+  return ses.exercises.reduce((sum, ex) => {
+    if (typeof ex.volume === "number") return sum + ex.volume;
+    const setsArr = ex.setsData || [];
+    return sum + setsArr.reduce((acc, s) => acc + (Number(s.weight) || 0) * (Number(s.reps) || 0), 0);
+  }, 0);
+}
+
 function renderHistoryView() {
   const selectedMonth = monthFilter.value;
   const monthSessions = selectedMonth
@@ -438,20 +641,14 @@ function renderHistoryView() {
     : state.sessions;
 
   const totalExercises = monthSessions.reduce((acc, s) => acc + s.exercises.length, 0);
-  const totalVolume = monthSessions.reduce(
-    (acc, s) =>
-      acc +
-      s.exercises.reduce((sum, ex) => sum + ex.sets * ex.weight * ex.reps, 0),
-    0
-  );
+  const totalVolume = monthSessions.reduce((acc, s) => acc + sessionVolume(s), 0);
 
   monthSummary.innerHTML = `
     <div class="stat-box"><div class="stat-num">${monthSessions.length}</div><div class="stat-lbl">Sesiones</div></div>
     <div class="stat-box"><div class="stat-num">${totalExercises}</div><div class="stat-lbl">Ejercicios</div></div>
-    <div class="stat-box"><div class="stat-num">${Math.round(totalVolume)}</div><div class="stat-lbl">Vol. (kg)</div></div>
+    <div class="stat-box"><div class="stat-num">${Math.round(totalVolume)}</div><div class="stat-lbl">Volumen (kg)</div></div>
   `;
 
-  // Recolectar nombres de ejercicios registrados
   const exNames = new Set();
   state.sessions.forEach((s) => s.exercises.forEach((ex) => exNames.add(ex.name)));
   state.plans.forEach((p) =>
@@ -480,11 +677,15 @@ function renderHistoryView() {
 
   monthSessions.forEach((ses) => {
     const card = document.createElement("div");
-    card.className = "ex-card";
+    card.className = "history-item";
+    const summaryText = ses.exercises
+      .map((e) => `${e.name} (${e.maxWeight ?? e.weight ?? 0} kg máx)`)
+      .join(" · ");
+
     card.innerHTML = `
       <div>
         <div class="ex-title">${ses.date} · ${ses.dayName}${ses.dayTitle ? " (" + ses.dayTitle + ")" : ""}</div>
-        <div class="ex-metrics">${ses.exercises.map((e) => `${e.name} ${e.weight}kg×${e.reps}`).join(" · ")}</div>
+        <div class="ex-sub">${summaryText}</div>
       </div>
       <button type="button" class="btn-ghost danger-text" data-del-ses="${ses.id}">Borrar</button>
     `;
@@ -492,6 +693,7 @@ function renderHistoryView() {
       state.sessions = state.sessions.filter((item) => item.id !== ses.id);
       saveState();
       renderHistoryView();
+      renderStreak(getActivePlan());
     });
     sessionsList.appendChild(card);
   });
@@ -506,7 +708,14 @@ function renderExerciseProgress() {
   state.sessions.forEach((s) => {
     s.exercises.forEach((ex) => {
       if (ex.name === targetName) {
-        history.push({ date: s.date, weight: ex.weight, reps: ex.reps, sets: ex.sets });
+        const setsArr = ex.setsData || [];
+        const maxW = setsArr.length
+          ? Math.max(...setsArr.map((st) => Number(st.weight) || 0))
+          : Number(ex.maxWeight ?? ex.weight) || 0;
+        const detailSets = setsArr.length
+          ? setsArr.map((st, i) => `S${i + 1}: ${st.weight}kg×${st.reps}`).join(" · ")
+          : `${ex.setsCount || ex.sets || 1} series`;
+        history.push({ date: s.date, maxW, detailSets });
       }
     });
   });
@@ -516,15 +725,17 @@ function renderExerciseProgress() {
     return;
   }
 
-  const maxWeight = Math.max(...history.map((h) => h.weight));
-  progressDetail.innerHTML = `<p class="muted">Mejor peso registrado: <strong>${maxWeight} kg</strong></p>`;
+  const bestWeight = Math.max(...history.map((h) => h.maxW));
+  progressDetail.innerHTML = `<p class="muted">Marca máxima registrada: <strong style="color:var(--amber)">${bestWeight} kg</strong></p>`;
 
   history.slice(0, 10).forEach((h) => {
     const row = document.createElement("div");
-    row.className = "ex-card";
+    row.className = "history-item";
     row.innerHTML = `
-      <div class="ex-title">${h.date}</div>
-      <div class="ex-metrics">${h.sets} series · ${h.weight} kg · ${h.reps} reps</div>
+      <div>
+        <div class="ex-title">${h.date} · Máx ${h.maxW} kg</div>
+        <div class="ex-sub">${h.detailSets}</div>
+      </div>
     `;
     progressDetail.appendChild(row);
   });
@@ -539,7 +750,7 @@ document.getElementById("btn-export").addEventListener("click", () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `gymlog-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `gymlog-pro-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
 });
@@ -564,3 +775,4 @@ document.getElementById("file-import").addEventListener("change", async (e) => {
 
 renderPlanView();
 updateTimerUI();
+updatePlateCalculator();
