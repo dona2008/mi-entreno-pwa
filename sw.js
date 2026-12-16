@@ -1,10 +1,12 @@
-const CACHE_NAME = "gymlog-pwa-v6";
+const CACHE_NAME = "gymlog-pwa-v7";
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
-  "./styles.css",
-  "./app.js",
-  "./manifest.json"
+  "./styles.css?v=6",
+  "./app.js?v=6",
+  "./manifest.json",
+  "./icon-192.png",
+  "./icon-512.png"
 ];
 
 self.addEventListener("install", (event) => {
