@@ -5,8 +5,8 @@ const FILES_TO_CACHE = [
   "./styles.css?v=6",
   "./app.js?v=6",
   "./manifest.json",
-  "./icon-192.png",
-  "./icon-512.png"
+  "./GymLog_Pro_icon_192x192.png",
+  "./GymLog_Pro_icon_512x512.png"
 ];
 
 self.addEventListener("install", (event) => {
